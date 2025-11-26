@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reportes de Asistencia - Administrador</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f0f4f8; }
+        .container { max-width: 1400px; }
+        .input-style {
+            @apply w-full p-2 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition duration-150;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+    <div class="container mx-auto bg-white p-6 sm:p-10 rounded-xl shadow-2xl">
+        <div class="flex flex-col sm:flex-row justify-between items-center mb-6 border-b pb-4">
+            <h1 class="text-3xl font-bold text-gray-800 mb-4 sm:mb-0">Panel de Administración de Reportes</h1>
+            <div class="text-sm text-gray-600">
+                Bienvenido, <span class="font-semibold">{{ user.username }}</span> | 
+                <form method="post" action="{% url 'logout' %}" class="inline-block">
+                    {% csrf_token %}
+                    <button type="submit" class="text-red-600 hover:text-red-800 font-medium transition duration-150 ml-1">
+                        Cerrar Sesión
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        {# Mensajes de Django #}
+        {% if messages %}
+            <div class="mb-4">
+                {% for message in messages %}
+                    <div class="p-3 rounded-lg text-sm {% if message.tags == 'error' %}bg-red-100 text-red-700{% else %}bg-green-100 text-green-700{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {# --- Formulario de Filtrado --- #}
+        <form method="GET" action="{% url 'reporte_admin' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 bg-gray-50 p-6 rounded-lg shadow-inner mb-8">
+            
+            <div class="form-group">
+                <label for="fecha_inicio" class="block text-sm font-medium text-gray-700 mb-1">Fecha Inicio:</label>
+                <input type="date" id="fecha_inicio" name="fecha_inicio" value="{{ filtros.fecha_inicio }}" class="input-style">
+            </div>
+
+            <div class="form-group">
+                <label for="fecha_fin" class="block text-sm font-medium text-gray-700 mb-1">Fecha Fin:</label>
+                <input type="date" id="fecha_fin" name="fecha_fin" value="{{ filtros.fecha_fin }}" class="input-style">
+            </div>
+
+            <div class="form-group">
+                <label for="docente" class="block text-sm font-medium text-gray-700 mb-1">Docente:</label>
+                <select id="docente" name="docente" class="input-style">
+                    <option value="">-- Todos los Docentes --</option>
+                    {% for docente in docentes %}
+                        <option value="{{ docente.id }}" {% if filtros.docente|safe == docente.id|slugify %}selected{% endif %}>
+                            {{ docente.user.get_full_name|default:docente.user.username }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="programa" class="block text-sm font-medium text-gray-700 mb-1">Programa:</label>
+                <select id="programa" name="programa" class="input-style">
+                    <option value="">-- Todos los Programas --</option>
+                    {% for programa in programas %}
+                        <option value="{{ programa.id }}" {% if filtros.programa|safe == programa.id|slugify %}selected{% endif %}>
+                            {{ programa.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="asignatura" class="block text-sm font-medium text-gray-700 mb-1">Asignatura:</label>
+                <select id="asignatura" name="asignatura" class="input-style">
+                    <option value="">-- Todas las Asignaturas --</option>
+                    {% for asignatura in asignaturas %}
+                        <option value="{{ asignatura.id }}" {% if filtros.asignatura|safe == asignatura.id|slugify %}selected{% endif %}>
+                            {{ asignatura.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div class="col-span-1 sm:col-span-2 lg:col-span-5 flex justify-end gap-3 pt-2">
+                <a href="{% url 'reporte_admin' %}" class="bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-gray-500 transition duration-150 text-center">
+                    Limpiar Filtros
+                </a>
+                <button type="submit" class="bg-blue-600 text-white font-semibold py-2 px-6 rounded-lg shadow-md hover:bg-blue-700 transition duration-150">
+                    Aplicar Filtros
+                </button>
+            </div>
+        </form>
+
+        {# --- Resultados y Exportación --- #}
+        {% if resultados %}
+            <div class="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4 sm:mb-0">Resultados de Asistencia ({{ resultados.count }} registros)</h2>
+                
+                {# Enlace de exportación a PDF, manteniendo los filtros actuales #}
+                <a href="{% url 'reporte_pdf' %}?{{ request.GET.urlencode }}" 
+                    class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-green-600 hover:bg-green-700 transition duration-150">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5l2 2h3a2 2 0 012 2v10a2 2 0 01-2 2z"></path></svg>
+                    Exportar a PDF
+                </a>
+            </div>
+
+            {# --- Tabla de Resultados --- #}
+            <div class="overflow-x-auto shadow-lg rounded-xl border border-gray-200">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-blue-600 text-white">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Docente</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Programa</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Asignatura</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Fecha</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Inicio Real</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Término Real</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Observaciones</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Semestre Curricular</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider">Aula</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        {% for registro in resultados %}
+                            <tr class="hover:bg-gray-50 transition duration-100">
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {{ registro.docente.user.get_full_name|default:registro.docente.user.username }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {# CORRECCIÓN: Acceso directo a asignatura y programa #}
+                                    {{ registro.asignatura.programa.nombre|default:'N/A' }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {# CORRECCIÓN: Acceso directo a asignatura #}
+                                    {{ registro.asignatura.nombre|default:'N/A' }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {{ registro.fecha|date:"Y-m-d" }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {{ registro.hora_inicio|time:"H:i" }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {{ registro.hora_fin|time:"H:i" }}
+                                </td>
+                                <!-- CELDA DE OBSERVACIONES -->
+                                <td class="px-6 py-4 text-sm text-gray-500 max-w-xs overflow-hidden truncate">
+                                    {{ registro.observaciones|default:'Ninguna' }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {# CORRECCIÓN: Acceso directo a asignatura para semestre curricular #}
+                                    **{{ registro.asignatura.semestre_curricular|default:'N/A' }}**
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {# CORRECCIÓN: Acceso directo a asignatura para aula #}
+                                    {{ registro.asignatura.aula|default:'N/A' }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+             <div class="p-6 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 rounded-lg">
+                <p class="font-bold">Información</p>
+                <p>Aplica los filtros para cargar los registros de asistencia.</p>
+            </div>
+        {% endif %}
+    </div>
+</body>
+</html>
